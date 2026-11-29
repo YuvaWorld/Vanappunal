@@ -5,17 +5,57 @@ type Block =
   | { type: "ul"; items: string[] }
   | { type: "ol"; items: string[] };
 
+function safeHref(url: string) {
+  const clean = url.replace(/\s+/g, "").trim();
+  if (!/^https?:\/\//i.test(clean)) return "";
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.href;
+  } catch {
+    return "";
+  }
+}
+
+function NoteLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-fg underline decoration-white/30 underline-offset-4 transition-colors hover:text-accent"
+    >
+      {children}
+    </a>
+  );
+}
+
 function inline(text: string) {
   const parts: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g;
+  const re =
+    /(<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>)|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(\*\*[^*]+\*\*)|(\*[^*\n]+\*)|(_[^_\n]+_)|(https?:\/\/[^\s<]+)/gi;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) parts.push(text.slice(last, m.index));
     const raw = m[0];
-    if (raw.startsWith("**")) parts.push(<strong key={i++}>{raw.slice(2, -2)}</strong>);
-    else parts.push(<em key={i++}>{raw.slice(1, -1)}</em>);
+    if (m[1]) {
+      const href = safeHref(m[2]);
+      const label = m[3].replace(/<[^>]+>/g, "").trim() || href;
+      parts.push(href ? <NoteLink key={i++} href={href}>{label}</NoteLink> : label);
+    } else if (m[4] && m[5]) {
+      const href = safeHref(m[5]);
+      parts.push(href ? <NoteLink key={i++} href={href}>{m[4]}</NoteLink> : raw);
+    } else if (raw.startsWith("**")) {
+      parts.push(<strong key={i++}>{raw.slice(2, -2)}</strong>);
+    } else if (raw.startsWith("http")) {
+      const trimmed = raw.replace(/[),.;]+$/g, "");
+      const href = safeHref(trimmed);
+      parts.push(href ? <NoteLink key={i++} href={href}>{trimmed}</NoteLink> : raw);
+    } else {
+      parts.push(<em key={i++}>{raw.slice(1, -1)}</em>);
+    }
     last = m.index + raw.length;
   }
   if (last < text.length) parts.push(text.slice(last));
